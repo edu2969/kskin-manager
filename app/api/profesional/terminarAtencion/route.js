@@ -3,9 +3,16 @@ import { getAuthenticatedUser } from "@/lib/supabase/supabase-auth";
 import { NextResponse } from "next/server";
 import { USER_ROLE } from "@/app/utils/constants";
 
-export async function POST() {
+export async function POST(req) {
     try {
         console.log("[terminarAtencion] Iniciando petición");
+        const body = await req.json().catch(() => null);
+        const fichaId = body?.fichaId;
+
+        if (typeof fichaId !== "string" || !fichaId.trim()) {
+            return NextResponse.json({ error: "fichaId requerido" }, { status: 400 });
+        }
+        const targetFichaId = fichaId.trim();
         
         const supabase = await getSupabaseServerClient();
         const { data: user } = await getAuthenticatedUser();
@@ -40,20 +47,13 @@ export async function POST() {
             return NextResponse.json({ error: "Profesional no encontrado" }, { status: 404 });
         }
 
-        // Buscar la ficha más reciente del profesional de hoy sin finalizar
-        const hoy = new Date();
-        hoy.setHours(0, 0, 0, 0);
-        const manana = new Date(hoy);
-        manana.setDate(hoy.getDate() + 1);
-
-        console.log("[terminarAtencion] Buscando ficha activa para profesional:", profesional.id);
+        console.log("[terminarAtencion] Buscando ficha solicitada:", targetFichaId);
 
         const { data: ficha, error: fichaError } = await supabase
             .from("fichas")
             .select("id, paciente_id, created_at")
+            .eq("id", targetFichaId)
             .eq("profesional_id", profesional.id)
-            .order("created_at", { ascending: false })
-            .limit(1)
             .single();
 
         if (fichaError || !ficha) {

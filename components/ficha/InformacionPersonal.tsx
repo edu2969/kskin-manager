@@ -106,7 +106,7 @@ export default function InformacionPersonal({
                     className="w-full border border-[#d5c7aa] rounded px-3 py-2 bg-white focus:border-[#ac9164] focus:ring-2 focus:ring-[#fad379]/20"
                     {...register("paciente.genero")}
                     onChange={(e) => {                        
-                        setValue("paciente.genero", e.target.value);                        
+                        setValue("paciente.genero", e.target.value, { shouldDirty: true });
                         handleAutoSave("paciente.genero", e.target.value);
                     }}
                 >
@@ -215,7 +215,8 @@ export default function InformacionPersonal({
 
                     <Partos 
                         register={register} 
-                        control={control} />
+                        control={control}
+                        setValue={setValue} />
                     </>)}                
 
                 <Higiene register={register} control={control} setValue={setValue} />

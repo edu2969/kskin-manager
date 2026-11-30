@@ -1,4 +1,4 @@
-import { UseFormRegister, useFieldArray, Control } from "react-hook-form";
+import { UseFormRegister, useFieldArray, Control, UseFormSetValue } from "react-hook-form";
 import { IFichaForm, IPartoForm } from "./types";
 import { FaRegTrashCan } from "react-icons/fa6";
 import { FaCaretSquareRight } from "react-icons/fa";
@@ -6,10 +6,12 @@ import { useAutoSaveContext } from "@/context/AutoSaveContext";
 
 export default function Partos({ 
     register,
-    control
+    control,
+    setValue
 }: { 
     register: UseFormRegister<IFichaForm>;
     control: Control<IFichaForm>;
+    setValue: UseFormSetValue<IFichaForm>;
 }) {
     const { saveField } = useAutoSaveContext();
 
@@ -105,7 +107,10 @@ export default function Partos({
                                         <select
                                             {...register(`partos.${index}.genero`)}
                                             className="w-full border border-[#d5c7aa] rounded px-2 py-1 text-sm"
-                                            onChange={(e) => handleAutoSave(`paciente.parto.${field.partoId}.genero`, e.target.value)}
+                                            onChange={(e) => {
+                                                setValue(`partos.${index}.genero`, e.target.value, { shouldDirty: true });
+                                                handleAutoSave(`paciente.parto.${field.partoId}.genero`, e.target.value);
+                                            }}
                                         >
                                             <option value="">Seleccionar</option>
                                             <option value="V">Varón</option>
@@ -117,7 +122,10 @@ export default function Partos({
                                         <select
                                             {...register(`partos.${index}.tipo`)}
                                             className="w-full border border-[#d5c7aa] rounded px-2 py-1 text-sm"
-                                            onChange={(e) => handleAutoSave(`paciente.parto.${field.partoId}.tipo`, e.target.value)}
+                                            onChange={(e) => {
+                                                setValue(`partos.${index}.tipo`, e.target.value, { shouldDirty: true });
+                                                handleAutoSave(`paciente.parto.${field.partoId}.tipo`, e.target.value);
+                                            }}
                                         >
                                             <option value="">Seleccionar</option>
                                             <option value="normal">Normal</option>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { CiPower } from "react-icons/ci";
 import { useRouter } from "next/navigation";
 import Loader from "../Loader";
@@ -90,14 +90,29 @@ export default function Ficha({ pacienteId, fichaId }: {
         }
     });
 
-    const { register, control, setValue, reset } = formMethods;
+    const {
+        register,
+        control,
+        setValue,
+        reset,
+        formState: { dirtyFields }
+    } = formMethods;
+    const dirtyFieldsRef = useRef(dirtyFields);
+    dirtyFieldsRef.current = dirtyFields;
     const [showTooltip, setShowTooltip] = useState(false);
     const [showModalSalir, setShowModalSalir] = useState(false);
     const [showAlertaAlergias, setShowAlertaAlergias] = useState(false);
+    const [initializedFichaId, setInitializedFichaId] = useState<string | null>(null);
+    const initializedFichaIdRef = useRef<string | null>(null);
     
     const router = useRouter();
 
-    const { data: ficha, isLoading: loadingFicha } = useQuery({
+    const {
+        data: ficha,
+        isLoading: loadingFicha,
+        isError: fichaLoadFailed,
+        error: fichaLoadError
+    } = useQuery({
         queryKey: ['ficha', pacienteId, fichaId],
         queryFn: async () => {
             if (!pacienteId && !fichaId) {
@@ -115,6 +130,7 @@ export default function Ficha({ pacienteId, fichaId }: {
 
     useEffect(() => {
         if (ficha) {
+            const isNewFicha = initializedFichaIdRef.current !== ficha.id;
             const formData: IFichaForm = {
                 fecha: ficha.fecha
                         ? new Date(ficha.fecha).toISOString().split('T')[0]
@@ -185,13 +201,31 @@ export default function Ficha({ pacienteId, fichaId }: {
                 }
             };
 
-            reset(formData);
+            if (isNewFicha) {
+                reset(formData);
+                initializedFichaIdRef.current = ficha.id;
+                setInitializedFichaId(ficha.id);
 
-            if (ficha.paciente?.alergias === null) {
-                setShowAlertaAlergias(true);
+                if (ficha.paciente?.alergias === null) {
+                    setShowAlertaAlergias(true);
+                }
+            } else {
+                const hasDirtyFields = Object.keys(dirtyFieldsRef.current).length > 0;
+                reset(formData, {
+                    keepDirtyValues: hasDirtyFields
+                });
             }
         }
     }, [ficha, reset]);
+
+    const fichaFormReady = Boolean(
+        ficha &&
+        !loadingFicha &&
+        initializedFichaId === ficha.id
+    );
+    const isFichaInitializing = loadingFicha || Boolean(
+        ficha && initializedFichaId !== ficha.id
+    );
 
     const esMedico = useCallback(() => {
         const profesional = ficha?.profesional;
@@ -223,14 +257,14 @@ export default function Ficha({ pacienteId, fichaId }: {
     }, [ficha?.profesional, tab, getTabsSegunEspecialidad]);
 
     const mutationTerminarAtencion = useMutation({
-        mutationFn: async () => {
+        mutationFn: async (targetFichaId: string) => {
             const response = await fetch('/api/profesional/terminarAtencion', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
-                    pacienteId
+                    fichaId: targetFichaId
                 })
             });
             const data = await response.json();
@@ -245,15 +279,17 @@ export default function Ficha({ pacienteId, fichaId }: {
     });
 
     const handleTerminarAtencion = async () => {
-        if (pacienteId) {
-            setShowModalSalir(true);
+        if (!fichaFormReady || !ficha?.id) {
             return;
         }
-        router.back();
+        setShowModalSalir(true);
     }
 
     const handleRegistrarTerminoAtencion = async () => {
-        mutationTerminarAtencion.mutate();
+        const targetFichaId = ficha?.id;
+        if (fichaFormReady && targetFichaId) {
+            mutationTerminarAtencion.mutate(targetFichaId);
+        }
     }
 
     const tabsActuales = getTabsSegunEspecialidad();
@@ -270,7 +306,7 @@ export default function Ficha({ pacienteId, fichaId }: {
             <AutoSaveIndicator />
 
             {/* Loader Ficha Inicial */}
-            {loadingFicha && (
+            {isFichaInitializing && (
                 <div className="fixed inset-0 bg-black/50 bg-opacity-50 flex items-center justify-center z-50">
                     <div className="bg-white rounded-lg p-8 shadow-2xl flex flex-col items-center">
                         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#A78D60] mb-4"></div>
@@ -279,7 +315,26 @@ export default function Ficha({ pacienteId, fichaId }: {
                 </div>
             )}
 
-            {!loadingFicha && ficha && <>
+            {fichaLoadFailed && !ficha && (
+                <div role="alert" className="fixed inset-0 flex items-center justify-center bg-black/50 z-50">
+                    <div className="bg-white rounded-lg p-8 shadow-2xl text-center">
+                        <p className="text-red-700 font-medium">No se pudo cargar la ficha.</p>
+                        <p className="mt-2 text-sm text-gray-600">
+                            {fichaLoadError instanceof Error ? fichaLoadError.message : "Intenta nuevamente."}
+                        </p>
+                    </div>
+                </div>
+            )}
+
+            {!loadingFicha && !ficha && !fichaLoadFailed && (
+                <div role="alert" className="fixed inset-0 flex items-center justify-center bg-black/50 z-50">
+                    <div className="bg-white rounded-lg p-8 shadow-2xl text-center text-[#68563c]">
+                        No se encontró una ficha para cargar.
+                    </div>
+                </div>
+            )}
+
+            {fichaFormReady && ficha && <>
                 <EncabezadoFicha
                 paciente={ficha.paciente}
                 profesional={{
@@ -455,6 +510,7 @@ export default function Ficha({ pacienteId, fichaId }: {
                     onMouseEnter={() => setShowTooltip(true)}
                     onMouseLeave={() => setShowTooltip(false)}
                     onClick={() => handleTerminarAtencion()}
+                    disabled={!fichaFormReady || mutationTerminarAtencion.isPending}
                     aria-label="Finalizar sesión"
                     type="button"
                 >
