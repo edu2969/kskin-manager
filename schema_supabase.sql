@@ -166,6 +166,20 @@ CREATE TABLE arribos (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime')
+       AND NOT EXISTS (
+           SELECT 1
+           FROM pg_publication_tables
+           WHERE pubname = 'supabase_realtime'
+             AND schemaname = 'public'
+             AND tablename = 'arribos'
+       ) THEN
+        EXECUTE 'ALTER PUBLICATION supabase_realtime ADD TABLE public.arribos';
+    END IF;
+END $$;
+
 -- Boxes (Consultorios) table
 CREATE TABLE boxes (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

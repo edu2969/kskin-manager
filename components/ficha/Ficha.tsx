@@ -286,7 +286,7 @@ export default function Ficha({ pacienteId, fichaId }: {
     }
 
     const handleRegistrarTerminoAtencion = async () => {
-        const targetFichaId = ficha?.id;
+        const targetFichaId = fichaId || ficha?.id;
         if (fichaFormReady && targetFichaId) {
             mutationTerminarAtencion.mutate(targetFichaId);
         }

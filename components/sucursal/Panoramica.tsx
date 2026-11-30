@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { CiPower } from "react-icons/ci";
 import { Toaster } from 'react-hot-toast';
 import { useRouter } from "next/navigation";
@@ -13,13 +13,13 @@ import toast from "react-hot-toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthorization } from "@/lib/auth/useAuthorization";
 import { signOut } from "@/services/auth-service";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser-client";
 
 export default function Panoramica() {
     const [pacienteSeleccionado, setPacienteSeleccionado] = useState<IPaciente | null>(null);
     const [boxSeleccionado, setBoxSeleccionado] = useState<IBox | null>(null);
     const [showModalConfirmacionReserva, setShowModalConfirmacionReserva] = useState(false);    
     const router = useRouter();
-    const [currentLastUpdate, setCurrentLastUpdate] = useState(new Date());
     const queryClient = useQueryClient();
     const { user } = useAuthorization();
     const rol = user?.rol || 0;
@@ -35,40 +35,32 @@ export default function Panoramica() {
         },
         enabled: !!user
     });
-    
-    const { data: lastUpdate } = useQuery({
-        queryKey: ["lastUpdate"],
-        queryFn: async () => {
-            const res = await fetch('/api/panoramica/lastUpdate');
-            if (!res.ok) throw new Error("Error fetching last update");
-            const data = await res.json();
-            return data.updatedAt ? new Date(data.updatedAt) : new Date();
-        },
-        enabled: !!user
-    });
 
     useEffect(() => {
-        if(currentLastUpdate && lastUpdate && lastUpdate > currentLastUpdate) {
-            setCurrentLastUpdate(lastUpdate);
-            queryClient.invalidateQueries({ queryKey: ["panoramica"] });
-        }
-    }, [lastUpdate, setCurrentLastUpdate, currentLastUpdate, queryClient]);
+        if (!user) return;
 
-    const timers = useRef<Record<string, NodeJS.Timeout>>({});        
-        
-    const iniciarProgreso = (boxId: string) => {
-        if (panoramica.boxes === null) return;
-        if (timers.current[boxId]) clearInterval(timers.current[boxId]);
-        const duracion = 60;
-        console.log("Iniciando progreso box", boxId, "duracion", duracion);
-        let progreso = 0;
-        timers.current[boxId] = setInterval(() => {
-            progreso += 1;            
-            if (progreso >= duracion) {
-                clearInterval(timers.current[boxId]);
-            }
-        }, 1000);
-    };
+        const supabase = createSupabaseBrowserClient();
+        const channel = supabase
+            .channel("panoramica-arribos")
+            .on(
+                "postgres_changes",
+                { event: "UPDATE", schema: "public", table: "arribos" },
+                payload => {
+                    if (payload.new.fecha_termino) {
+                        void queryClient.invalidateQueries({ queryKey: ["panoramica"] });
+                    }
+                }
+            )
+            .subscribe((status, error) => {
+                if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+                    console.error("[Panoramica] Error en suscripción realtime de cierres:", error ?? status);
+                }
+            });
+
+        return () => {
+            void supabase.removeChannel(channel);
+        };
+    }, [user, queryClient]);
 
     const handleSolicitarReserva = (paciente: INuevoArribo | null, box: IBox | null) => {
         console.log(rol, "Solicitando reserva para paciente", paciente, "en box", box);
@@ -104,7 +96,6 @@ export default function Panoramica() {
                 rol={rol}
                 box={boxSeleccionado}
                 setBox={setBoxSeleccionado}
-                iniciarProgreso={iniciarProgreso}
                 onClose={() => {
                     setShowModalConfirmacionReserva(false);
                 }} />}

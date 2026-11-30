@@ -95,41 +95,25 @@ export async function POST(req) {
         }
 
         const body = await req.json();
-        const { fichaId, pacienteId, changes } = body;
+        const { fichaId, changes } = body;
         console.log("[actualizarFicha] Body recibido:", body);
 
-        if ((!pacienteId && !fichaId) || !changes || typeof changes !== 'object') {
-            console.warn("[actualizarFicha] pacienteId/fichaId o changes faltante");
-            return NextResponse.json({ error: "pacienteId y changes requeridos" }, { status: 400 });
+        if (typeof fichaId !== 'string' || !fichaId.trim() || !changes || typeof changes !== 'object' || Array.isArray(changes)) {
+            console.warn("[actualizarFicha] fichaId o changes faltante");
+            return NextResponse.json({ error: "fichaId y changes requeridos" }, { status: 400 });
         }
 
-        // Buscar ficha aktiva
-        let fichaActual = null;
-        if (fichaId) {
-            const { data: ficha } = await supabase
-                .from("fichas")
-                .select("id, paciente_id, higiene_id")
-                .eq("id", fichaId)
-                .single();
-            fichaActual = ficha;
-        } else {
-            // Buscar ficha del día
-            const hoy = new Date();
-            hoy.setHours(0, 0, 0, 0);
-            const manana = new Date(hoy);
-            manana.setDate(hoy.getDate() + 1);
+        const { data: fichaActual, error: fichaError } = await supabase
+            .from("fichas")
+            .select("id, paciente_id, higiene_id")
+            .eq("id", fichaId.trim())
+            .single();
 
-            const { data: ficha } = await supabase
-                .from("fichas")
-                .select("id, paciente_id, higiene_id")
-                .eq("paciente_id", pacienteId)
-                .gte("created_at", hoy.toISOString())
-                .lt("created_at", manana.toISOString())
-                .order("created_at", { ascending: false })
-                .limit(1)
-                .maybeSingle();
-            fichaActual = ficha;
-        }        
+        if (fichaError || !fichaActual) {
+            console.warn("[actualizarFicha] No se encontró la ficha solicitada:", fichaError);
+            return NextResponse.json({ error: "No se encontró la ficha solicitada" }, { status: 404 });
+        }
+        const pacienteActualId = fichaActual.paciente_id;
 
         // Categorizar y aplicar cambios
         const pacienteUpdates = {};
@@ -160,7 +144,7 @@ export async function POST(req) {
         const { data: partosActuales, error: partosError } = await supabase
             .from("paciente_partos")
             .select("*")
-            .eq("paciente_id", pacienteId || fichaActual?.paciente_id);
+            .eq("paciente_id", pacienteActualId);
 
         if (partosError) {
             console.error("[actualizarFicha] Error obteniendo partos:", partosError);
@@ -176,7 +160,7 @@ export async function POST(req) {
                     partosOperations.push({
                         type: 'delete',
                         partoId,
-                        paciente_id: pacienteId || fichaActual?.paciente_id
+                        paciente_id: pacienteActualId
                     });
                 }
                 return; // Skip el procesamiento normal
@@ -193,7 +177,7 @@ export async function POST(req) {
                         anticonceptivosOperations.push({
                             type: 'delete',
                             anticonceptivoId,
-                            paciente_id: pacienteId || fichaActual?.paciente_id
+                            paciente_id: pacienteActualId
                         });
                     }
                 }
@@ -290,7 +274,7 @@ export async function POST(req) {
                         anticonceptivoId,
                         field: campo,
                         value: parsedValue,
-                        paciente_id: pacienteId || fichaActual?.paciente_id
+                        paciente_id: pacienteActualId
                     });
                 }
                 return; // Skip el procesamiento normal
@@ -322,7 +306,7 @@ export async function POST(req) {
                         partoId,
                         field: campo,
                         value: parsedValue,
-                        paciente_id: pacienteId || fichaActual?.paciente_id
+                        paciente_id: pacienteActualId
                     });
                 }
                 return; // Skip el procesamiento normal
@@ -349,7 +333,7 @@ export async function POST(req) {
 
         const updatePromises = [];
 
-        console.log("[actualizarFicha] ids:", pacienteId, fichaActual);
+        console.log("[actualizarFicha] ficha:", fichaActual.id, "paciente:", pacienteActualId);
 
         // Actualizaciones de paciente (sin partos)
         if (Object.keys(pacienteUpdates).length > 0) {
@@ -357,7 +341,7 @@ export async function POST(req) {
                 supabase
                     .from("pacientes")
                     .update(pacienteUpdates)
-                    .eq("id", pacienteId || fichaActual?.paciente_id)
+                    .eq("id", pacienteActualId)
             );
         }
 
@@ -532,7 +516,7 @@ export async function POST(req) {
             Object.entries(partosGrouped).forEach(([partoId, partoData]) => {
                 if (partoId.startsWith('new_')) {
                     // Crear nuevo parto - aquí SÍ incluir paciente_id
-                    const newPartoData = { ...partoData, paciente_id: pacienteId || fichaActual?.paciente_id };
+                    const newPartoData = { ...partoData, paciente_id: pacienteActualId };
                     console.log("[actualizarFicha] Creando nuevo parto:", newPartoData);
                     updatePromises.push(
                         supabase
@@ -591,7 +575,7 @@ export async function POST(req) {
                     // Crear nuevo anticonceptivo - solo incluir campos necesarios
                     const newAnticonceptivoData = { 
                         metodo_anticonceptivo_id: anticonceptivoData.metodo_anticonceptivo_id,
-                        paciente_id: pacienteId || fichaActual?.paciente_id 
+                        paciente_id: pacienteActualId
                     };
                     console.log("[actualizarFicha] Creando nuevo anticonceptivo:", newAnticonceptivoData);
                     updatePromises.push(

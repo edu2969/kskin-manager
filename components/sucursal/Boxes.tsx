@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { IBox, INuevoArribo, IPaciente } from "./types";
 import { LuDoorClosed, LuDoorOpen } from "react-icons/lu";
 import { AiOutlineMan, AiOutlineWoman } from "react-icons/ai";
@@ -25,6 +26,14 @@ export default function Boxes({
     pacienteSeleccionado: IPaciente | null;
 }) {
     const router = useRouter();
+    const [now, setNow] = useState(() => Date.now());
+
+    useEffect(() => {
+        setNow(Date.now());
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+
     const handleBoxSeleccionado = (box: IBox) => {
         if(role !== USER_ROLE.profesional) return;        
         setBoxSeleccionado(box);
@@ -42,9 +51,29 @@ export default function Boxes({
     }
 
     return (<section className="flex-1 grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-0.5 md:gap-6 p-0.5 md:p-8 content-start">
-        {boxes.sort((a, b) => a.numero - b.numero).map((box, idx) => (
+        {[...boxes].sort((a, b) => a.numero - b.numero).map((box) => {
+            const inicioMs = box.inicioAtencion ? new Date(box.inicioAtencion).getTime() : NaN;
+            const tieneInicioValido = Number.isFinite(inicioMs);
+            const terminoEstimadoMs = box.terminoAtencion ? new Date(box.terminoAtencion).getTime() : NaN;
+            const tieneTerminoEstimadoValido = Number.isFinite(terminoEstimadoMs) && terminoEstimadoMs > inicioMs;
+            const duracionEstimada = tieneTerminoEstimadoValido
+                ? terminoEstimadoMs - inicioMs
+                : 60 * 60 * 1000;
+            const finEstimadoMs = tieneTerminoEstimadoValido
+                ? terminoEstimadoMs
+                : inicioMs + duracionEstimada;
+            const tiempoRestante = tieneInicioValido
+                ? Math.max(0, finEstimadoMs - now)
+                : 0;
+            const progresoRestante = tieneInicioValido
+                ? Math.min(100, Math.max(0, (tiempoRestante / duracionEstimada) * 100))
+                : 0;
+            const minutosRestantes = Math.floor(tiempoRestante / (60 * 1000));
+            const segundosRestantes = Math.floor((tiempoRestante % (60 * 1000)) / 1000);
+
+            return (
             <div
-                key={`box_${idx}`}
+                key={box.id}
                 className={`relative rounded-xl shadow-lg flex flex-col items-center justify-center h-28 md:h-40 transition-all
                             ${boxLibre(box) ? "text-[#66754c] bg-[#f6eedb] border-2 border-[#d5c7aa]" : "text-white bg-[#8c966d] border-2 border-[#d5c7aa]"}
                             ${pacienteSeleccionado && boxLibre(box) ? "ring-2 ring-pink-300" : ""}
@@ -63,44 +92,29 @@ export default function Boxes({
                 ) : (
                     <>
                         <div className="flex items-center gap-2 mb-2">
-                            {box.paciente.genero === "F" && <AiOutlineWoman className="text-2xl text-pink-600" />}
-                            {box.paciente.genero === "M" && <AiOutlineMan className="text-2xl text-blue-600" />}
-                            {box.paciente.genero === "O" && <FaPersonCircleQuestion className="text-2xl text-neutral-600" />}
+                            {box.paciente?.genero === "F" && <AiOutlineWoman className="text-2xl text-pink-600" />}
+                            {box.paciente?.genero === "M" && <AiOutlineMan className="text-2xl text-blue-600" />}
+                            {box.paciente?.genero === "O" && <FaPersonCircleQuestion className="text-2xl text-neutral-600" />}
                             <div className=" overflow-ellipsis whitespace-nowrap max-w-80">
-                                <span className="font-medium">{box.paciente.nombres} {box.paciente.apellidos.substring(0, 1)}.</span>
+                                <span className="font-medium">{box.paciente?.nombres} {box.paciente?.apellidos?.substring(0, 1)}.</span>
                                 <span className="font-medium">{box.profesional?.usuarioId?.nombre ?? ''}</span>
                             </div>                            
                         </div>
                         <div className="w-24 md:w-32 h-3 bg-gray-200 rounded-full overflow-hidden">
                             <div
                                 className="h-full bg-[#fad379] transition-all"
-                                style={{
-                                    width: `${Math.min(100, Math.round(
-                                        ((Date.now() - (box.inicioAtencion || new Date()).getTime()) /
-                                            ((box.inicioAtencion?.getTime() || 60) * 60 * 1000)) * 100
-                                    ))}%`
-                                }}
+                                style={{ width: `${progresoRestante}%` }}
                             />
                         </div>
                         <div className="text-xs text-gray-100 mt-1">
-                            {(() => {
-                                const inicioTime = new Date(box.inicioAtencion ?? new Date()).getTime();
-                                const tiempoEstimado = box.terminoAtencion ? 60 : 0; // minutos
-                                const finEstimado = inicioTime + (tiempoEstimado * 60 * 1000);
-                                const tiempoRestante = Math.max(0, finEstimado - Date.now());
-                                const minutosRestantes = Math.floor(tiempoRestante / (60 * 1000));
-                                const segundosRestantes = Math.floor((tiempoRestante % (60 * 1000)) / 1000);
-
-                                if (minutosRestantes > 0) {
-                                    return `${minutosRestantes}m ${segundosRestantes}s restantes`;
-                                } else {
-                                    return `${segundosRestantes}s restantes`;
-                                }
-                            })()}
+                            {!tieneInicioValido
+                                ? "Tiempo no disponible"
+                                : `${minutosRestantes > 0 ? `${minutosRestantes}m ` : ""}${segundosRestantes}s restantes`}
                         </div>
                     </>
                 )}
             </div>
-        ))}
+            );
+        })}
     </section>);
 }

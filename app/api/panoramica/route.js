@@ -3,6 +3,12 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/supabase/supabase-auth";
 import { USER_ROLE } from "@/app/utils/constants";
 
+const utcTimestamp = (value) => {
+    if (!value) return null;
+    const timestamp = value.replace(" ", "T");
+    return /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(timestamp) ? timestamp : `${timestamp}Z`;
+};
+
 export async function GET() {
     console.log("[GET] /api/panoramica - Iniciando petición");
     
@@ -70,7 +76,7 @@ export async function GET() {
             nombres: b.profesional_id.nombres,
             apellidos: b.profesional_id.apellidos
         } : null,
-        fechaInicio: b.fecha_inicio,
-        fechaTermino: b.fecha_termino
+        inicioAtencion: utcTimestamp(b.inicio_atencion),
+        terminoAtencion: utcTimestamp(b.termino_atencion)
     })) });
 }

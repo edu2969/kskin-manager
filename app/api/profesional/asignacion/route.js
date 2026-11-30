@@ -25,7 +25,7 @@ export async function POST(req) {
 
         const { boxId, pacienteId, tiempoEstimado } = await req.json();
         console.log("[asignacion] Datos recibidos - boxId:", boxId, "pacienteId:", pacienteId, "tiempoEstimado:", tiempoEstimado);
-        if (!boxId || !tiempoEstimado || !pacienteId) {
+        if (!boxId || !pacienteId || !Number.isInteger(tiempoEstimado) || tiempoEstimado <= 0) {
             return NextResponse.json({ error: "Faltan datos requeridos" }, { status: 400 });
         }
 
@@ -49,12 +49,15 @@ export async function POST(req) {
             return NextResponse.json({ error: "Profesional no encontrado" }, { status: 404 });
         }
 
-        const ahora = new Date().toISOString();
+        const inicioAtencion = new Date();
+        const ahora = inicioAtencion.toISOString();
+        const terminoEstimado = new Date(inicioAtencion.getTime() + tiempoEstimado * 60 * 1000).toISOString();
 
         const { data: boxActualizado, error: boxUpdateError } = await supabase
             .from("boxes")
             .update({
                 inicio_atencion: ahora,
+                termino_atencion: terminoEstimado,
                 profesional_id: profesional.id,
                 paciente_id: pacienteId,
                 updated_at: ahora,

@@ -45,10 +45,10 @@ export interface IProfesional {
 export interface IBox {
     id: string;
     numero: number;
-    paciente: IPaciente;
+    paciente: IPaciente | null;
     profesional: IProfesional;
-    inicioAtencion?: Date | null;
-    terminoAtencion?: Date | null;    
+    inicioAtencion?: string | null;
+    terminoAtencion?: string | null;
 }
 
 export interface IArribo {
